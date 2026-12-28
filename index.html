@@ -966,9 +966,13 @@
     .recent-chip { border:1px solid #bfdbfe; background:#eff6ff; color:var(--primary-dark);
       border-radius:20px; padding:5px 12px; font-size:.82rem; font-weight:600; cursor:pointer; }
     .item-addedby { font-size:.68rem; color:#94a3b8; }
-    .cat-drag-handle { cursor:grab; touch-action:none; padding:6px 10px; margin:-6px -4px -6px 0;
-      color:#94a3b8; font-size:1.05rem; user-select:none; -webkit-user-select:none; }
-    .category-group.dragging { opacity:.85; box-shadow:0 10px 24px rgba(0,0,0,.18); position:relative; z-index:5; }
+    .cat-drag-handle { cursor:grab; touch-action:none; display:inline-flex; align-items:center; justify-content:center;
+      min-width:44px; min-height:44px; margin:-10px -6px -10px 0; border-radius:12px;
+      background:rgba(148,163,184,.14); color:#64748b; font-size:1.3rem; line-height:1;
+      user-select:none; -webkit-user-select:none; -webkit-tap-highlight-color:transparent; }
+    .cat-drag-handle:active { cursor:grabbing; background:rgba(37,99,235,.18); color:var(--primary-dark); }
+    .category-group { transition:transform .18s ease; }
+    .category-group.dragging { opacity:.92; box-shadow:0 12px 28px rgba(0,0,0,.22); position:relative; z-index:5; transition:none; }
     body.shop-mode .item-checkbox { width:36px; height:36px; border-radius:10px; }
     body.shop-mode .item-checkbox:checked::after { font-size:1.25rem; }
     body.shop-mode .item-row { padding:16px 12px; }
@@ -2139,6 +2143,7 @@
   }
 
   function renderList() {
+    if (window.__catDragging) return; // לא מרנדרים באמצע גרירת קטגוריה
     listContainer.innerHTML = '';
     const displayItems = shopMode ? listItems().filter(i => !i.completed) : listItems();
     renderRecent();
@@ -2260,6 +2265,8 @@
         .catch(err => console.warn("order save failed:", err.code));
     }
   }
+  // גרירה ב-transform בלבד: לא מזיזים DOM באמצע גרירה (זה מבטל לכידת מגע בטלפון).
+  // הסדר האמיתי מתעדכן פעם אחת בשחרור, ונשמר.
   let dragState = null;
   listContainer.addEventListener('pointerdown', (e) => {
     const handle = e.target.closest('.cat-drag-handle');
@@ -2267,37 +2274,66 @@
     const group = handle.closest('.category-group');
     if (!group) return;
     e.preventDefault();
-    dragState = { group, pointerId: e.pointerId };
+    const groups = [...listContainer.querySelectorAll('.category-group')];
+    const rects = groups.map(g => g.getBoundingClientRect());
+    const gap = groups.length > 1 ? Math.max(0, rects[1].top - rects[0].bottom) : 0;
+    dragState = {
+      group, groups, rects, gap,
+      pointerId: e.pointerId,
+      startY: e.clientY,
+      from: groups.indexOf(group),
+      to: groups.indexOf(group),
+    };
+    window.__catDragging = true;
     group.classList.add('dragging');
-    handle.setPointerCapture(e.pointerId);
+    try { handle.setPointerCapture(e.pointerId); } catch (err) {}
+    if (navigator.vibrate) navigator.vibrate(15);
   });
   listContainer.addEventListener('pointermove', (e) => {
     if (!dragState || e.pointerId !== dragState.pointerId) return;
-    const groups = [...listContainer.querySelectorAll('.category-group')];
-    const dragged = dragState.group;
-    for (const g of groups) {
-      if (g === dragged) continue;
-      const r = g.getBoundingClientRect();
-      const mid = r.top + r.height / 2;
-      if (e.clientY < mid && dragged.compareDocumentPosition(g) & Node.DOCUMENT_POSITION_FOLLOWING) {
-        listContainer.insertBefore(dragged, g); break;
-      }
-      if (e.clientY > mid && dragged.compareDocumentPosition(g) & Node.DOCUMENT_POSITION_PRECEDING) {
-        listContainer.insertBefore(dragged, g.nextSibling); break;
-      }
-    }
+    e.preventDefault();
+    const { group, groups, rects, gap, from } = dragState;
+    const dy = e.clientY - dragState.startY;
+    group.style.transform = `translateY(${dy}px)`;
+    const center = rects[from].top + rects[from].height / 2 + dy;
+    let to = from;
+    groups.forEach((g, i) => {
+      if (i === from) return;
+      const mid = rects[i].top + rects[i].height / 2;
+      if (i > from && center > mid) to = Math.max(to, i);
+      if (i < from && center < mid) to = Math.min(to, i);
+    });
+    dragState.to = to;
+    const shift = rects[from].height + gap;
+    groups.forEach((g, i) => {
+      if (i === from) return;
+      let t = 0;
+      if (from < to && i > from && i <= to) t = -shift;
+      if (to < from && i >= to && i < from) t = shift;
+      g.style.transform = t ? `translateY(${t}px)` : '';
+    });
+    // גלילה אוטומטית ליד קצוות המסך
+    if (e.clientY < 90) window.scrollBy(0, -12);
+    else if (e.clientY > window.innerHeight - 90) window.scrollBy(0, 12);
   });
   function endCategoryDrag(e) {
     if (!dragState || (e.pointerId !== undefined && e.pointerId !== dragState.pointerId)) return;
-    dragState.group.classList.remove('dragging');
-    const visible = [...listContainer.querySelectorAll('.category-group')].map(g => g.dataset.category);
+    const { groups, from, to } = dragState;
+    groups.forEach(g => { g.style.transform = ''; g.classList.remove('dragging'); });
+    const visible = groups.map(g => g.dataset.category);
+    const [moved] = visible.splice(from, 1);
+    visible.splice(to, 0, moved);
     categoryOrder = [...visible, ...categoryOrder.filter(c => !visible.includes(c))];
     dragState = null;
+    window.__catDragging = false;
     saveCategoryOrder();
     renderList();
+    if (navigator.vibrate) navigator.vibrate(10);
   }
   listContainer.addEventListener('pointerup', endCategoryDrag);
   listContainer.addEventListener('pointercancel', endCategoryDrag);
+  window.addEventListener('pointerup', endCategoryDrag);
+  window.addEventListener('pointercancel', endCategoryDrag);
 
   // התקנה כאפליקציה (PWA)
   window.addEventListener('beforeinstallprompt', (e) => {

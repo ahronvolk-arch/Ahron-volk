@@ -1,6 +1,6 @@
 // Service worker — מעטפת אפליקציה לאופליין בסופר.
 // לא נוגעים ב-Firebase/Google APIs: נתונים תמיד מהרשת/מטמון Firestore.
-const CACHE = 'volk-shopping-v1';
+const CACHE = 'volk-shopping-v2';
 const SHELL = ['./', 'index.html', 'manifest.json', 'icon.svg'];
 
 self.addEventListener('install', (event) => {
