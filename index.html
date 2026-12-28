@@ -2,12 +2,13 @@
 <html lang="he" dir="rtl">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>קניות משפחת וולק</title>
   
-  <link rel="icon" type="image/png" sizes="192x192" href="icon2.png?v=99">
-  <link rel="icon" type="image/png" sizes="512x512" href="icon2.png?v=99">
-  <link rel="apple-touch-icon" href="icon2.png?v=99">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/svg+xml" href="icon.svg">
+  <link rel="icon" type="image/png" sizes="2150x2141" href="icon2.png">
+  <link rel="apple-touch-icon" href="icon2.png">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -946,6 +947,37 @@
         color: #000 !important;
       }
     }
+
+    /* === שדרוגים: רשימות, כמויות, מצב סופר, גרירת קטגוריות === */
+    .list-switcher { display:flex; gap:6px; margin-bottom:12px; }
+    .list-chip { flex:1; padding:9px 4px; border-radius:12px; border:1.5px solid var(--border);
+      background:var(--surface); font-weight:700; font-size:.9rem; color:var(--text-secondary); cursor:pointer; }
+    .list-chip.active { background:var(--primary-gradient); color:#fff; border-color:transparent; }
+    .qty-stepper { display:flex; align-items:center; gap:3px; flex:1.35; min-width:0; }
+    .input-name-wrap { flex:1.15 !important; min-width:0; }
+    .qty-stepper .input-amount { min-width:34px; padding:11px 2px; }
+    .qty-stepper .input-amount { flex:1; }
+    .qty-btn { width:32px; height:42px; flex-shrink:0; border-radius:10px; border:1.5px solid var(--border);
+      background:#f8fafc; font-size:1.15rem; font-weight:800; color:var(--primary-dark); cursor:pointer; }
+    .qty-btn:active { transform:scale(.94); }
+    .qty-unit { flex:0 0 60px; min-width:0; padding:11px 2px; font-size:.82rem; }
+    .recent-row { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; align-items:center; }
+    .recent-label { font-size:.78rem; font-weight:700; color:var(--text-secondary); }
+    .recent-chip { border:1px solid #bfdbfe; background:#eff6ff; color:var(--primary-dark);
+      border-radius:20px; padding:5px 12px; font-size:.82rem; font-weight:600; cursor:pointer; }
+    .item-addedby { font-size:.68rem; color:#94a3b8; }
+    .cat-drag-handle { cursor:grab; touch-action:none; padding:6px 10px; margin:-6px -4px -6px 0;
+      color:#94a3b8; font-size:1.05rem; user-select:none; -webkit-user-select:none; }
+    .category-group.dragging { opacity:.85; box-shadow:0 10px 24px rgba(0,0,0,.18); position:relative; z-index:5; }
+    body.shop-mode .item-checkbox { width:36px; height:36px; border-radius:10px; }
+    body.shop-mode .item-checkbox:checked::after { font-size:1.25rem; }
+    body.shop-mode .item-row { padding:16px 12px; }
+    body.shop-mode .item-name { font-size:1.08rem; }
+    body.shop-mode .item-info { gap:16px; min-height:44px; }
+    body.shop-mode .add-form, body.shop-mode .tabs, body.shop-mode .list-switcher,
+    body.shop-mode .recent-row { display:none; }
+    .btn-install { display:none; }
+    @media print { .list-switcher, .recent-row, .cat-drag-handle, .qty-stepper .qty-btn { display:none !important; } }
   </style>
 </head>
 <body>
@@ -953,7 +985,7 @@
 <!-- מסך התחברות / הרשמה -->
 <div class="auth-overlay" id="authOverlay">
   <div class="auth-card">
-    <img src="icon2.png?v=99" alt="לוגו" class="auth-logo-img" onerror="this.style.display='none'">
+    <img src="icon.svg" alt="לוגו" class="auth-logo-img" onerror="this.style.display='none'">
     <div class="auth-title" id="authTitle">התחברות לקניות</div>
     <div class="auth-subtitle" id="authSubtitle">הזן אימייל וסיסמה לרשימה המשפחתית שלך</div>
     <div class="auth-error" id="authError"></div>
@@ -969,12 +1001,13 @@
 <div class="container">
   <header>
     <div class="title-group">
-      <img src="icon2.png?v=99" alt="לוגו" class="app-logo" onerror="this.style.display='none'">
+      <img src="icon.svg" alt="לוגו" class="app-logo" onerror="this.style.display='none'">
       <h1>קניות לבית</h1>
     </div>
     <div class="header-actions">
       <button class="btn-header btn-whatsapp" onclick="shareWhatsApp()" title="שתף בוואטסאפ">💬 וואטסאפ</button>
       <button class="btn-header" onclick="triggerPrint()">🖨️ הדפס</button>
+      <button class="btn-header btn-install" id="btnInstall" onclick="installApp()">📲 התקן</button>
       <button class="btn-header btn-logout" onclick="logoutUser()" title="התנתק מהחשבון">יציאה</button>
     </div>
   </header>
@@ -994,14 +1027,27 @@
 
   <!-- לשונית רשימת קניות -->
   <div id="viewList">
+    <div class="list-switcher" id="listSwitcher">
+      <button type="button" class="list-chip" data-list="סופר" onclick="switchList('סופר')">🛒 סופר</button>
+      <button type="button" class="list-chip" data-list="פארם" onclick="switchList('פארם')">💊 פארם</button>
+      <button type="button" class="list-chip" data-list="שבת" onclick="switchList('שבת')">🕯️ שבת</button>
+    </div>
     <form id="addItemForm" class="add-form">
       <div class="form-row">
         <div class="input-name-wrap">
-          <input type="text" id="itemName" placeholder="שם הפריט (למשל: עגבניות, חלב...)" required autocomplete="off">
+          <input type="text" id="itemName" placeholder="פריט, או משפט: חלב, 2 לחם וביצים" required autocomplete="off">
           <button type="button" id="btnMic" class="btn-mic" onclick="toggleSpeech()" title="הקלטה קולית">🎙️</button>
           <div class="suggest-box" id="suggestBox"></div>
         </div>
-        <input type="text" id="itemAmount" class="input-amount" placeholder="כמות">
+        <div class="qty-stepper">
+          <button type="button" class="qty-btn" onclick="stepQty('itemAmount',-1)" aria-label="הפחת כמות">−</button>
+          <input type="text" id="itemAmount" class="input-amount" placeholder="כמות" inputmode="decimal">
+          <button type="button" class="qty-btn" onclick="stepQty('itemAmount',1)" aria-label="הוסף כמות">+</button>
+          <select id="itemUnit" class="qty-unit" title="יחידה">
+            <option value="">יח׳</option><option value="ק&quot;ג">ק"ג</option>
+            <option value="גרם">גרם</option><option value="ליטר">ליטר</option><option value="חבילה">חבילה</option>
+          </select>
+        </div>
       </div>
       <div class="form-row">
         <input type="text" id="itemNote" class="input-note" placeholder="הערה (אופציונלי, למשל: רק במבצע)">
@@ -1038,6 +1084,7 @@
       </div>
     </div>
 
+    <div class="recent-row" id="recentRow" style="display:none;"></div>
     <div id="listContainer"></div>
   </div>
 
@@ -1093,7 +1140,15 @@
     <input type="hidden" id="editItemId">
     <input type="text" id="editItemName" placeholder="שם המוצר" required>
     <div class="form-row">
-      <input type="text" id="editItemAmount" class="input-amount" placeholder="כמות">
+      <div class="qty-stepper">
+        <button type="button" class="qty-btn" onclick="stepQty('editItemAmount',-1)" aria-label="הפחת כמות">−</button>
+        <input type="text" id="editItemAmount" class="input-amount" placeholder="כמות" inputmode="decimal">
+        <button type="button" class="qty-btn" onclick="stepQty('editItemAmount',1)" aria-label="הוסף כמות">+</button>
+        <select id="editItemUnit" class="qty-unit" title="יחידה">
+          <option value="">יח׳</option><option value="ק&quot;ג">ק"ג</option>
+          <option value="גרם">גרם</option><option value="ליטר">ליטר</option><option value="חבילה">חבילה</option>
+        </select>
+      </div>
       <select id="editItemCategory" style="flex: 1.8;">
         <option value="ירקות ופירות">🥦 ירקות ופירות</option>
         <option value="מאפים ולחמים">🥖 מאפים ולחמים</option>
@@ -1150,6 +1205,14 @@
   let unsubscribeFrequent = null;
   let learnedCol = null;
   let unsubscribeLearned = null;
+  let settingsCol = null;
+  let unsubscribeSettings = null;
+  const LISTS = ['סופר', 'פארם', 'שבת'];
+  let currentList = localStorage.getItem('current_list') || 'סופר';
+  if (!LISTS.includes(currentList)) currentList = 'סופר';
+  let categoryOrder = null; // מאותחל אחרי הגדרת CATEGORY_ORDER
+  let wakeLock = null;
+  let deferredInstallPrompt = null;
   let learnedMap = {}; // שם מנורמל -> קטגוריה (נלמד מה-AI או מתיקון ידני)
   const AI_MODEL = "gemini-2.5-flash"; // אם גוגל תפסיק לתמוך בדגם הזה, מחליפים כאן לשם דגם עדכני
 
@@ -1174,6 +1237,15 @@
     "ניקיון ובית":       { emoji: "🧼", color: "#9333ea", bg: "#f3e8ff" },
     "שונות":             { emoji: "📦", color: "#64748b", bg: "#f1f5f9" }
   };
+
+  categoryOrder = [...CATEGORY_ORDER];
+  try {
+    const savedOrder = JSON.parse(localStorage.getItem('category_order') || '[]');
+    if (Array.isArray(savedOrder) && savedOrder.length) {
+      categoryOrder = [...savedOrder.filter(c => CATEGORY_ORDER.includes(c)),
+                       ...CATEGORY_ORDER.filter(c => !savedOrder.includes(c))];
+    }
+  } catch (e) {}
 
   let prevState = null; // מצב הפריטים ברינדור הקודם, בשביל אנימציות
 
@@ -1233,12 +1305,12 @@
   // מחוון התקדמות
   function updateProgress() {
     const wrap = document.getElementById('progressWrap');
-    const total = items.length;
+    const total = listItems().length;
     if (total === 0) {
       wrap.style.display = 'none';
       return;
     }
-    const done = items.filter(i => i.completed).length;
+    const done = listItems().filter(i => i.completed).length;
     const pct = Math.round((done / total) * 100);
     wrap.style.display = 'block';
     wrap.classList.toggle('done', done === total);
@@ -1365,6 +1437,7 @@
     itemsCol = db.collection("users").doc(cachedUid).collection("items");
     frequentCol = db.collection("users").doc(cachedUid).collection("frequent");
     learnedCol = db.collection("users").doc(cachedUid).collection("learned");
+    settingsCol = db.collection("users").doc(cachedUid).collection("settings");
     initRealtimeSync();
   }
 
@@ -1384,6 +1457,7 @@
         itemsCol = db.collection("users").doc(user.uid).collection("items");
         frequentCol = db.collection("users").doc(user.uid).collection("frequent");
         learnedCol = db.collection("users").doc(user.uid).collection("learned");
+        settingsCol = db.collection("users").doc(user.uid).collection("settings");
         initRealtimeSync();
       }
     } else {
@@ -1394,6 +1468,7 @@
       if (unsubscribeItems) unsubscribeItems();
       if (unsubscribeFrequent) unsubscribeFrequent();
       if (unsubscribeLearned) unsubscribeLearned();
+      if (unsubscribeSettings) unsubscribeSettings();
       learnedMap = {};
       items = [];
       frequentItems = [];
@@ -1562,6 +1637,22 @@
     if (unsubscribeItems) unsubscribeItems();
     if (unsubscribeFrequent) unsubscribeFrequent();
     if (unsubscribeLearned) unsubscribeLearned();
+    if (unsubscribeSettings) unsubscribeSettings();
+
+    if (settingsCol) {
+      unsubscribeSettings = settingsCol.doc('prefs').onSnapshot(
+        (doc) => {
+          const d = doc.exists ? doc.data() : null;
+          if (d && Array.isArray(d.categoryOrder) && d.categoryOrder.length) {
+            categoryOrder = [...d.categoryOrder.filter(c => CATEGORY_ORDER.includes(c)),
+                             ...CATEGORY_ORDER.filter(c => !d.categoryOrder.includes(c))];
+            localStorage.setItem('category_order', JSON.stringify(categoryOrder));
+            renderList();
+          }
+        },
+        (error) => console.warn("settings:", error.code)
+      );
+    }
 
     unsubscribeLearned = learnedCol.onSnapshot(
       (snapshot) => {
@@ -1640,15 +1731,107 @@
     return "שונות";
   }
 
+
+  // ---- רשימות מרובות (סופר/פארם/שבת): פריטים ישנים בלי שדה list שייכים ל"סופר" ----
+  function itemList(item) { return LISTS.includes(item.list) ? item.list : 'סופר'; }
+  function listItems() { return items.filter(i => itemList(i) === currentList); }
+  function switchList(name) {
+    if (!LISTS.includes(name)) return;
+    currentList = name;
+    localStorage.setItem('current_list', name);
+    document.querySelectorAll('#listSwitcher .list-chip').forEach(ch =>
+      ch.classList.toggle('active', ch.dataset.list === name));
+    renderList();
+  }
+
+  // ---- כמויות עם +/- ויחידות ----
+  function stepQty(inputId, delta) {
+    const input = document.getElementById(inputId);
+    const cur = parseFloat(String(input.value).replace(',', '.')) || 0;
+    const next = Math.max(0, Math.round((cur + delta) * 100) / 100);
+    input.value = next === 0 ? '' : String(next);
+    input.focus();
+  }
+  function composeAmount(amount, unit) {
+    const a = String(amount || '').trim();
+    if (!a) return unit ? '1 ' + unit : '1';
+    if (unit && /^\d+(?:\.\d+)?$/.test(a)) return a + ' ' + unit;
+    return a;
+  }
+  function splitAmountUnit(amount) {
+    const m = String(amount || '').trim().match(/^(\d+(?:\.\d+)?)\s*(ק"ג|קג|גרם|ליטר|חבילה|יח׳|יח')?$/);
+    if (!m) return { qty: String(amount || ''), unit: '' };
+    let unit = m[2] || '';
+    if (unit === 'קג') unit = 'ק"ג';
+    if (unit === "יח׳" || unit === "יח'") unit = '';
+    return { qty: m[1], unit };
+  }
+
+  // === PARSER START ===
+  // פירוק משפט אחד לפריטים: "חלב, 2 לחם וביצים" -> חלב / לחם x2 / ביצים
+  const HEBREW_NUMBERS = { 'אחת':1,'אחד':1,'שתיים':2,'שניים':2,'שתי':2,'שני':2,'שלוש':3,'שלושה':3,
+    'ארבע':4,'ארבעה':4,'חמש':5,'חמישה':5,'שש':6,'שישה':6,'שבע':7,'שבעה':7,'שמונה':8,'תשע':9,'תשעה':9,'עשר':10,'עשרה':10,'חצי':0.5 };
+  const UNIT_WORDS = { 'ק"ג':'ק"ג','קג':'ק"ג','קילו':'ק"ג','גרם':'גרם','ליטר':'ליטר',
+    'חבילה':'חבילה','חבילות':'חבילה','יחידה':'','יחידות':'','יח׳':'','יח\'':'' };
+
+  function parseOnePart(part) {
+    let text = String(part || '').trim().replace(/\s+/g, ' ');
+    if (!text) return null;
+    let qty = null, unit = '';
+    // כמות בסוף: "לחם 2" / "חלב x2" / "גבינה 500 גרם"
+    let m = text.match(/^(.*?)\s*[x×]\s*(\d+(?:\.\d+)?)$/i);
+    if (m) { text = m[1].trim(); qty = parseFloat(m[2]); }
+    else {
+      m = text.match(/^(.*?)\s+(\d+(?:\.\d+)?)\s*(ק"ג|קג|קילו|גרם|ליטר|חבילות|חבילה|יחידות|יחידה)?$/);
+      if (m && m[1].trim()) { text = m[1].trim(); qty = parseFloat(m[2]); unit = UNIT_WORDS[m[3]] ?? ''; }
+    }
+    // כמות בהתחלה: "2 לחם" / "שלוש חבילות פסטה" / "חצי קילו גבינה"
+    if (qty === null) {
+      const words = text.split(' ');
+      const first = words[0];
+      if (/^\d+(?:\.\d+)?$/.test(first) && words.length > 1) {
+        qty = parseFloat(first); words.shift();
+        if (words.length > 1 && words[0] in UNIT_WORDS) { unit = UNIT_WORDS[words[0]]; words.shift(); }
+        text = words.join(' ');
+      } else if (first in HEBREW_NUMBERS && words.length > 1) {
+        qty = HEBREW_NUMBERS[first]; words.shift();
+        if (words.length > 1 && words[0] in UNIT_WORDS) { unit = UNIT_WORDS[words[0]]; words.shift(); }
+        text = words.join(' ');
+      }
+    }
+    text = text.replace(/^(של|את)\s+/, '').trim();
+    if (!text) return null;
+    const amount = qty === null ? '' : (unit ? qty + ' ' + unit : String(qty));
+    return { name: text, amount };
+  }
+
+  function parseSentence(input, isKnownProduct) {
+    const known = typeof isKnownProduct === 'function' ? isKnownProduct : () => false;
+    const raw = String(input || '').trim();
+    if (!raw) return [];
+    if (known(raw)) { const one = parseOnePart(raw); return one ? [one] : []; }
+    let parts = raw.split(/[,;\n]+/).map(x => x.trim()).filter(Boolean);
+    const expanded = [];
+    for (const part of parts) {
+      if (known(part)) { expanded.push(part); continue; }
+      // פיצול ב"ו" החיבור, אלא אם הצירוף כולו הוא מוצר מוכר
+      const subs = part.split(/\s+ו(?=[\u0590-\u05FF0-9])/).map(x => x.trim()).filter(Boolean);
+      if (subs.length > 1 && subs.every(x => x.length >= 2)) expanded.push(...subs);
+      else expanded.push(part);
+    }
+    return expanded.map(parseOnePart).filter(Boolean);
+  }
+  // === PARSER END ===
+
   // ---- זיהוי כפילויות ואיחוד כמויות ----
   function findActiveDuplicate(name) {
     const key = normalizeText(name);
-    return items.find(i => !i.completed && normalizeText(i.name) === key);
+    return items.find(i => !i.completed && itemList(i) === currentList && normalizeText(i.name) === key);
   }
 
   function findCompletedDuplicate(name) {
     const key = normalizeText(name);
-    return items.find(i => i.completed && normalizeText(i.name) === key);
+    return items.find(i => i.completed && itemList(i) === currentList && normalizeText(i.name) === key);
   }
 
   // איחוד כמויות: 2 + 3 = 5, "2 ק״ג" + "1 ק״ג" = "3 ק״ג", אחרת "א + ב"
@@ -1703,17 +1886,52 @@
     return null;
   }
 
-  function addItem(name, amount, category, note) {
-    if (!itemsCol) return;
-    itemsCol.add({
+  function addItem(name, amount, category, note, opts = {}) {
+    if (!itemsCol) return Promise.resolve(null);
+    const promise = itemsCol.add({
       name: name.trim(),
-      amount: amount.trim() || '1',
+      amount: String(amount || '').trim() || '1',
       category: category,
-      note: note.trim() || '',
+      note: (note || '').trim(),
       completed: false,
+      list: currentList,
+      addedBy: (currentUser && currentUser.email) || localStorage.getItem('last_user_email') || '',
       createdAt: Date.now()
-    }).catch(err => showToast("שגיאה בשמירה: " + err.message, { type: 'error' }));
-    showToast(`"${name.trim()}" נוסף ל${category}`);
+    });
+    promise.catch(err => showToast("שגיאה בשמירה: " + err.message, { type: 'error' }));
+    if (!opts.silent) showToast(`"${name.trim()}" נוסף ל${category}`);
+    return promise;
+  }
+
+  // הוספת כמה פריטים ממשפט אחד, עם איחוד כפילויות אוטומטי וביטול
+  async function addSentenceItems(parsed, note, manualCategory) {
+    const added = [];   // {id} למחיקה בביטול
+    const merged = [];  // {id, prevAmount, prevNote, prevCompleted} לשחזור בביטול
+    for (const p of parsed) {
+      const dup = findActiveDuplicate(p.name) || findCompletedDuplicate(p.name);
+      if (dup) {
+        merged.push({ id: dup.id, amount: dup.amount, note: dup.note || '', completed: !!dup.completed });
+        await itemsCol.doc(dup.id).update(dup.completed
+          ? { completed: false, amount: p.amount || '1', note: note || '' }
+          : { amount: mergeAmounts(dup.amount, p.amount), note: mergeNotes(dup.note, note) })
+          .catch(err => showToast("שגיאה בעדכון: " + err.message, { type: 'error' }));
+      } else {
+        const category = manualCategory || await resolveCategory(p.name);
+        if (manualCategory) saveLearned(p.name, manualCategory);
+        const ref = await addItem(p.name, p.amount, category, note, { silent: true }).catch(() => null);
+        if (ref) added.push(ref.id);
+      }
+    }
+    const names = parsed.map(p => p.amount ? `${p.name} (${p.amount})` : p.name).join(', ');
+    showToast(`נוספו ${parsed.length} פריטים: ${names}`, {
+      duration: 7000,
+      actionText: 'ביטול',
+      onAction: () => {
+        added.forEach(id => itemsCol.doc(id).delete());
+        merged.forEach(m => itemsCol.doc(m.id).update(
+          { amount: m.amount, note: m.note, completed: m.completed }));
+      }
+    });
   }
 
   // מקבל רק id ומחפש את הפריט במערך
@@ -1721,6 +1939,7 @@
     if (!itemsCol) return;
     const item = items.find(i => i.id === id);
     if (!item) return;
+    if (!item.completed && navigator.vibrate) navigator.vibrate(35);
     itemsCol.doc(id).update({ completed: !item.completed });
   }
 
@@ -1751,7 +1970,9 @@
     if (!item) return;
     editItemId.value = item.id;
     editItemName.value = item.name;
-    editItemAmount.value = item.amount || '';
+    const splitAmt = splitAmountUnit(item.amount);
+    editItemAmount.value = splitAmt.qty;
+    document.getElementById('editItemUnit').value = splitAmt.unit;
     editItemCategory.value = item.category;
     editItemNote.value = item.note || '';
     editModal.classList.add('active');
@@ -1764,7 +1985,7 @@
   function saveItemEdit() {
     const id = editItemId.value;
     const name = editItemName.value.trim();
-    const amount = editItemAmount.value.trim() || '1';
+    const amount = composeAmount(editItemAmount.value, document.getElementById('editItemUnit').value);
     const category = editItemCategory.value;
     const note = editItemNote.value.trim();
 
@@ -1805,7 +2026,7 @@
   }
 
   async function clearCompleted() {
-    const completedItems = items.filter(i => i.completed);
+    const completedItems = listItems().filter(i => i.completed);
     if (completedItems.length === 0) return;
     if (await showConfirm('למחוק את כל הפריטים שנאספו לעגלה?', { title: 'ניקוי הרשימה', okText: 'מחק', danger: true })) {
       const batch = db.batch();
@@ -1816,23 +2037,37 @@
     }
   }
 
+  async function requestWakeLock() {
+    try {
+      if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen');
+    } catch (e) { wakeLock = null; }
+  }
+  function releaseWakeLock() {
+    if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (shopMode && document.visibilityState === 'visible') requestWakeLock();
+  });
+
   function toggleShopMode() {
     shopMode = !shopMode;
     btnShopMode.textContent = shopMode ? '🛒 מצב סופר: דולק' : '🛒 מצב סופר: כבוי';
     btnShopMode.classList.toggle('active-mode', shopMode);
+    document.body.classList.toggle('shop-mode', shopMode);
+    if (shopMode) requestWakeLock(); else releaseWakeLock();
     renderList();
   }
 
   function shareWhatsApp() {
-    if (items.length === 0) {
+    if (listItems().length === 0) {
       showToast("הרשימה ריקה, אין מה לשתף!");
       return;
     }
 
-    let text = "*🛒 רשימת קניות לבית:*\n\n";
+    let text = `*🛒 רשימת קניות — ${currentList}:*\n\n`;
 
-    CATEGORY_ORDER.forEach(cat => {
-      const catItems = items.filter(i => i.category === cat);
+    categoryOrder.forEach(cat => {
+      const catItems = listItems().filter(i => i.category === cat);
       if (catItems.length > 0) {
         text += `*${cat}:*\n`;
         catItems.forEach(item => {
@@ -1905,20 +2140,21 @@
 
   function renderList() {
     listContainer.innerHTML = '';
-    const displayItems = shopMode ? items.filter(i => !i.completed) : items;
+    const displayItems = shopMode ? listItems().filter(i => !i.completed) : listItems();
+    renderRecent();
     const prev = prevState;
     prevState = new Map(items.map(i => [i.id, !!i.completed]));
     updateProgress();
 
-    if (items.length === 0) {
+    if (listItems().length === 0) {
       actionsBar.style.display = 'none';
       listContainer.innerHTML = '<div class="empty-state">הרשימה ריקה 🎉<br>הוסיפו מוצרים למעלה או בחרו מ-⭐ המוצרים הקבועים.</div>';
       return;
     }
 
     actionsBar.style.display = 'flex';
-    const remaining = items.filter(i => !i.completed).length;
-    itemsCount.textContent = `נשארו ${remaining} מתוך ${items.length}`;
+    const remaining = listItems().filter(i => !i.completed).length;
+    itemsCount.textContent = `נשארו ${remaining} מתוך ${listItems().length}`;
 
     const grouped = {};
     displayItems.forEach(item => {
@@ -1926,10 +2162,11 @@
       grouped[item.category].push(item);
     });
 
-    CATEGORY_ORDER.forEach(cat => {
+    categoryOrder.forEach(cat => {
       if (grouped[cat] && grouped[cat].length > 0) {
         const groupEl = document.createElement('div');
         groupEl.className = 'category-group';
+        groupEl.dataset.category = cat;
         const meta = CATEGORY_META[cat] || CATEGORY_META["שונות"];
         groupEl.style.setProperty('--cat', meta.color);
         groupEl.style.setProperty('--cat-bg', meta.bg);
@@ -1939,7 +2176,7 @@
         const titleEl = document.createElement('div');
         titleEl.className = 'category-title';
         titleEl.innerHTML = `
-          <span class="cat-name"><span class="cat-emoji">${meta.emoji}</span>${esc(cat)}</span>
+          <span class="cat-name"><span class="cat-drag-handle" title="גרור כדי לשנות סדר">⠿</span><span class="cat-emoji">${meta.emoji}</span>${esc(cat)}</span>
           <span class="category-badge">${uncompletedInCat}</span>
         `;
         groupEl.appendChild(titleEl);
@@ -1961,6 +2198,7 @@
           const id = esc(item.id);
 
           const noteMarkup = item.note ? `<span class="item-note">💬 ${esc(item.note)}</span>` : '';
+          const addedByMarkup = item.addedBy ? `<span class="item-addedby">הוסיף: ${esc(String(item.addedBy).split('@')[0])}</span>` : '';
 
           li.innerHTML = `
             <div class="item-info" data-action="toggle" data-id="${id}">
@@ -1968,6 +2206,7 @@
               <div class="item-text-group">
                 <span class="item-name">${esc(item.name)}</span>
                 ${noteMarkup}
+                ${addedByMarkup}
               </div>
               <span class="item-amount">${esc(item.amount)}</span>
             </div>
@@ -1986,6 +2225,99 @@
       }
     });
   }
+
+
+  // "נקנה לאחרונה": פריטים שנאספו ברשימה הנוכחית, לחיצה מחזירה אותם
+  function renderRecent() {
+    const row = document.getElementById('recentRow');
+    if (!row) return;
+    const activeNames = new Set(listItems().filter(i => !i.completed).map(i => normalizeText(i.name)));
+    const seen = new Set();
+    const recent = [];
+    for (const i of listItems().filter(x => x.completed)) {
+      const k = normalizeText(i.name);
+      if (activeNames.has(k) || seen.has(k)) continue;
+      seen.add(k); recent.push(i);
+      if (recent.length >= 6) break;
+    }
+    if (!recent.length || shopMode) { row.style.display = 'none'; row.innerHTML = ''; return; }
+    row.style.display = 'flex';
+    row.innerHTML = '<span class="recent-label">נקנה לאחרונה:</span>' +
+      recent.map(i => `<button type="button" class="recent-chip" data-recent-id="${esc(i.id)}">+ ${esc(i.name)}</button>`).join('');
+    row.querySelectorAll('[data-recent-id]').forEach(btn => {
+      btn.onclick = () => {
+        const item = items.find(i => i.id === btn.dataset.recentId);
+        if (item) itemsCol.doc(item.id).update({ completed: false });
+      };
+    });
+  }
+
+  // גרירת קטגוריות לשינוי סדר (מגע ועכבר), הסדר נשמר בחשבון ומסונכרן
+  function saveCategoryOrder() {
+    localStorage.setItem('category_order', JSON.stringify(categoryOrder));
+    if (settingsCol) {
+      settingsCol.doc('prefs').set({ categoryOrder, updatedAt: Date.now() }, { merge: true })
+        .catch(err => console.warn("order save failed:", err.code));
+    }
+  }
+  let dragState = null;
+  listContainer.addEventListener('pointerdown', (e) => {
+    const handle = e.target.closest('.cat-drag-handle');
+    if (!handle) return;
+    const group = handle.closest('.category-group');
+    if (!group) return;
+    e.preventDefault();
+    dragState = { group, pointerId: e.pointerId };
+    group.classList.add('dragging');
+    handle.setPointerCapture(e.pointerId);
+  });
+  listContainer.addEventListener('pointermove', (e) => {
+    if (!dragState || e.pointerId !== dragState.pointerId) return;
+    const groups = [...listContainer.querySelectorAll('.category-group')];
+    const dragged = dragState.group;
+    for (const g of groups) {
+      if (g === dragged) continue;
+      const r = g.getBoundingClientRect();
+      const mid = r.top + r.height / 2;
+      if (e.clientY < mid && dragged.compareDocumentPosition(g) & Node.DOCUMENT_POSITION_FOLLOWING) {
+        listContainer.insertBefore(dragged, g); break;
+      }
+      if (e.clientY > mid && dragged.compareDocumentPosition(g) & Node.DOCUMENT_POSITION_PRECEDING) {
+        listContainer.insertBefore(dragged, g.nextSibling); break;
+      }
+    }
+  });
+  function endCategoryDrag(e) {
+    if (!dragState || (e.pointerId !== undefined && e.pointerId !== dragState.pointerId)) return;
+    dragState.group.classList.remove('dragging');
+    const visible = [...listContainer.querySelectorAll('.category-group')].map(g => g.dataset.category);
+    categoryOrder = [...visible, ...categoryOrder.filter(c => !visible.includes(c))];
+    dragState = null;
+    saveCategoryOrder();
+    renderList();
+  }
+  listContainer.addEventListener('pointerup', endCategoryDrag);
+  listContainer.addEventListener('pointercancel', endCategoryDrag);
+
+  // התקנה כאפליקציה (PWA)
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    document.getElementById('btnInstall').style.display = 'flex';
+  });
+  async function installApp() {
+    if (!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    await deferredInstallPrompt.userChoice.catch(() => {});
+    deferredInstallPrompt = null;
+    document.getElementById('btnInstall').style.display = 'none';
+  }
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('sw.js').catch(err => console.warn('SW:', err));
+    });
+  }
+  switchList(currentList);
 
   // טיפול בלחיצות בצורה בטוחה: מאזין אחד לכל מיכל, ובו קוראים את ה-id מתוך data-id
   listContainer.addEventListener('click', (e) => {
@@ -2013,18 +2345,36 @@
     e.preventDefault();
     hideSuggestions();
     const name = itemNameInput.value.trim();
-    const amount = itemAmountInput.value.trim();
+    const amount = composeAmount(itemAmountInput.value, document.getElementById('itemUnit').value);
     const note = itemNoteInput.value.trim();
     const manualCategory = itemCategorySelect.value;
 
     if (!name) return;
 
+    // משפט אחד עם כמה פריטים: "חלב, 2 לחם וביצים"
+    const parsed = parseSentence(name, n => NORMALIZED_CATALOG.some(e => e.key === normalizeText(n)) || !!learnedMap[normalizeText(n)]);
+    const looksLikeSentence = /[,;\n]/.test(name) || parsed.length > 1;
+    if (looksLikeSentence && parsed.length > 1) {
+      itemNameInput.value = '';
+      itemAmountInput.value = '';
+      document.getElementById('itemUnit').value = '';
+      itemNoteInput.value = '';
+      itemCategorySelect.value = '';
+      itemNameInput.focus();
+      await addSentenceItems(parsed, note, manualCategory);
+      return;
+    }
+    const single = parsed[0];
+    const finalName = single ? single.name : name;
+    const finalAmount = itemAmountInput.value.trim() ? amount : (single && single.amount ? single.amount : amount);
+
     // כפילות: שואלים לפני שמנקים את הטופס, כדי שלא יאבד מה שהוקלד
-    const dupResult = await tryMergeDuplicate(name, amount, note);
+    const dupResult = await tryMergeDuplicate(finalName, finalAmount, note);
     if (dupResult === 'cancelled') return;
     if (dupResult) {
       itemNameInput.value = '';
       itemAmountInput.value = '';
+      document.getElementById('itemUnit').value = '';
       itemNoteInput.value = '';
       itemCategorySelect.value = '';
       itemNameInput.focus();
@@ -2034,6 +2384,7 @@
     // מנקים את הטופס מיד כדי שאפשר יהיה להמשיך להקליד, הסיווג ממשיך ברקע
     itemNameInput.value = '';
     itemAmountInput.value = '';
+    document.getElementById('itemUnit').value = '';
     itemNoteInput.value = '';
     itemCategorySelect.value = '';
     itemNameInput.focus();
@@ -2041,11 +2392,11 @@
     let category;
     if (manualCategory) {
       category = manualCategory;
-      saveLearned(name, manualCategory);
+      saveLearned(finalName, manualCategory);
     } else {
-      category = await resolveCategory(name);
+      category = await resolveCategory(finalName);
     }
-    addItem(name, amount, category, note);
+    addItem(finalName, finalAmount, category, note);
   });
 
   addFrequentForm.addEventListener('submit', (e) => {
